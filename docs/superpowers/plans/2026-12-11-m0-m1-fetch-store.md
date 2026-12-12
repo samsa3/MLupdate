@@ -210,7 +210,7 @@ git add src/fetch/ && git commit -m "feat: RSS/Atom fetcher for arXiv, HN, news 
 - Produces:
   - `pub fn build_query(topic: &str, window_hours: u32, min_stars: u32) -> String` — e.g. `llm pushed:>2026-12-10 stars:>=50` (date = now − window, UTC, `YYYY-MM-DD`).
   - `pub fn parse_search(json: &str, topic: &str) -> Result<Vec<RawItem>>` — from `items[]`: `full_name` → title, `html_url` → url, `description` → summary, `pushed_at` → published_at, stars appended to summary as `"⭐ N — <desc>"`; `kind: Repo`.
-  - `pub struct GithubSource { cfg: GithubTrendingCfg, github: GithubCfg, window_hours: u32, client: reqwest::Client }` implementing `Source` — one request per query (max 3), `per_page=30`, `sort=stars&order=desc`; honors `GithubCfg.token` as `Authorization: *** when non-empty; 403 → `Err` mentioning rate limit.
+  - `pub struct GithubSource { cfg: GithubTrendingCfg, github: GithubCfg, window_hours: u32, client: reqwest::Client }` implementing `Source` — one request per query (max 3), `per_page=30`, `sort=stars&order=desc`; honors `GithubCfg.token` as `Authorization: Bearer` when non-empty; 403 → `Err` mentioning rate limit.
 
 - [ ] **Step 1: Write failing tests**
 
