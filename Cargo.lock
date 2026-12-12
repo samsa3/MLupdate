@@ -282,7 +282,7 @@ dependencies = [
 name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "be95d4a884358a21a199689323c29e9256b4a1b3155422041d3a9a"
+checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "core-foundation"
@@ -515,7 +515,7 @@ dependencies = [
 name = "hashlink"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fe4badf6aa94b0c888a01da97c6c5b57556ca683880f3bc77ff3ca3d2aae"
+checksum = "8fe4badf6aa94b0c8888a01da97c6c5b57556ca683880f3bc77ff3ca3d2aae"
 dependencies = [
  "hashbrown",
 ]
@@ -1515,7 +1515,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
- "synstructure",
 ]
 
 [[package]]
