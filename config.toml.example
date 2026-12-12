@@ -1,0 +1,87 @@
+# ai-briefing configuration (copy to config.toml)
+
+[model]
+name = "qwen2.5:1.5b-instruct"   # ultra-light option: qwen2.5:0.5b-instruct
+ollama_url = "http://localhost:11434"
+
+[pipeline]
+items_per_day = 20            # kept after scoring
+recency_window_hours = 24     # daily briefing: 24h default, max 48h
+data_dir = "data"
+
+# GitHub PAT optional (raises API rate limits); leave empty for unauthenticated
+[github]
+token = ""
+
+[[feeds.rss]]
+name = "arxiv-cs.ai"
+url = "https://rss.arxiv.org/rss/cs.AI"
+kind = "paper"
+
+[[feeds.rss]]
+name = "arxiv-cs.LG"
+url = "https://rss.arxiv.org/rss/cs.LG"
+kind = "paper"
+
+[[feeds.rss]]
+name = "arxiv-cs.CL"
+url = "https://rss.arxiv.org/rss/cs.CL"
+kind = "paper"
+
+[[feeds.rss]]
+name = "hackernews-frontpage"
+url = "https://hnrss.org/frontpage"
+kind = "news"
+
+[[feeds.rss]]
+name = "huggingface-blog"
+url = "https://huggingface.co/blog/feed.xml"
+kind = "news"
+
+[[feeds.rss]]
+name = "simon-willison"
+url = "https://simonwillison.net/atom/everything/"
+kind = "news"
+
+[[feeds.rss]]
+name = "theverge-ai"
+url = "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"
+kind = "news"
+
+[[feeds.rss]]
+name = "techcrunch-ai"
+url = "https://techcrunch.com/category/artificial-intelligence/feed/"
+kind = "news"
+
+[[feeds.rss]]
+name = "mit-tech-review-ai"
+url = "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+kind = "news"
+
+# GitHub trending repos: recently pushed, high stars, AI topics
+[feeds.github_trending]
+enabled = true
+queries = ["artificial-intelligence", "llm", "machine-learning"]
+min_stars = 50
+
+# TensorFeed: keyless AI-news aggregator (JSON API)
+[feeds.tensorfeed]
+enabled = true
+url = "https://tensorfeed.ai/api/news"
+limit = 30
+
+# --- Optional sources (bring-your-own key) ---
+# Provider metadata only — keys are entered in the app's sources menu
+# (ai-briefing sources) and stored in data/keys.toml (gitignored).
+# Endpoints verified live 2026-12-11.
+[optional.newsapi]
+enabled = false                 # flipped on automatically once a key validates
+queries = ["artificial intelligence", "LLM"]
+
+[optional.gnews]
+enabled = false
+queries = ["artificial intelligence"]
+
+[optional.guardian]
+enabled = false
+tags = ["technology/artificialintelligenceai"]
