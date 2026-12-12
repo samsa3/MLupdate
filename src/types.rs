@@ -50,7 +50,6 @@ pub struct RawItem {
 }
 
 #[async_trait::async_trait]
-#[allow(dead_code)] // wired up by the collect command (Task 6)
 pub trait Source: Send + Sync {
     fn name(&self) -> String;
     async fn fetch(&self) -> anyhow::Result<Vec<RawItem>>;
