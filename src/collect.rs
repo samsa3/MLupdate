@@ -110,8 +110,6 @@ pub fn render_report(report: &CollectReport) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use crate::collect::{CollectReport, collect_with, render_report};
     use crate::config::Config;
     use crate::types::{Kind, RawItem, Source};
