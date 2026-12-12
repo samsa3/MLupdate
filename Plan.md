@@ -201,9 +201,12 @@ ai-briefing/
 │   ├── config.rs
 │   ├── fetch/         # one module per source family
 │   ├── store.rs       # SQLite
-│   ├── filter.rs
-│   ├── ollama.rs      # local model client (score + explain)
+│   ├── filter.rs      # keyword relevance shortlist (pre-model)
+│   ├── ollama.rs      # local model client (Model trait)
+│   ├── scorer.rs      # batch scoring prompt, JSON parse, fallback
+│   ├── explain.rs     # plain-language explainer prompt, fallback
 │   ├── compile.rs     # markdown briefing writer
+│   ├── build.rs       # pipeline orchestration (build command)
 │   └── tui.rs         # ratatui reader
 └── data/              # gitignored: briefings/, ai-briefing.db, keys.toml
 ```

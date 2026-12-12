@@ -6,16 +6,35 @@ use rusqlite::{Connection, params};
 use crate::types::RawItem;
 
 #[derive(Debug, Clone)]
-// M2 surface: used by the scoring/compile pipeline and its tests, not yet
-// by the binary — allowed until M2 lands (same convention as types.rs).
-#[allow(dead_code)]
 pub struct StoredItem {
     pub url: String,
     pub title: String,
     pub source: String,
     pub kind: crate::types::Kind,
     pub published_at: Option<String>,
+    /// When the item was fetched — stored metadata, not consumed by the
+    /// pipeline yet.
+    #[allow(dead_code)]
     pub fetched_at: String,
+    pub summary: Option<String>,
+}
+
+/// Column list shared by every SELECT that produces a `StoredItem`.
+const ITEM_COLUMNS: &str = "url, title, source, kind, published_at, fetched_at, summary";
+
+fn row_to_stored(row: &rusqlite::Row) -> rusqlite::Result<StoredItem> {
+    Ok(StoredItem {
+        url: row.get(0)?,
+        title: row.get(1)?,
+        source: row.get(2)?,
+        kind: row
+            .get::<_, String>(3)?
+            .parse()
+            .unwrap_or(crate::types::Kind::News),
+        published_at: row.get(4)?,
+        fetched_at: row.get(5)?,
+        summary: row.get(6)?,
+    })
 }
 
 const SCHEMA: &str = "
@@ -75,41 +94,61 @@ pub fn upsert_item(conn: &Connection, item: &RawItem) -> Result<bool> {
     Ok(changed > 0)
 }
 
-#[allow(dead_code)] // M2 surface
+/// Store utility (URL existence check); exercised by tests, not yet by the
+/// binary.
+#[allow(dead_code)]
 pub fn is_known(conn: &Connection, url: &str) -> Result<bool> {
     let mut stmt = conn.prepare("SELECT 1 FROM items WHERE url = ?1")?;
     let mut rows = stmt.query(params![url])?;
     Ok(rows.next()?.is_some())
 }
 
-/// Items published within the last `hours` hours (items without a
-/// publish date are never returned).
-#[allow(dead_code)] // M2 surface
-pub fn list_recent(conn: &Connection, hours: i64) -> Result<Vec<StoredItem>> {
+/// Pipeline candidates: fresh (published within `hours`) and not yet part of
+/// any briefing (`briefed_on IS NULL`). Newest first. Undated items are
+/// excluded — a daily briefing cannot vouch for their recency.
+pub fn list_candidates(conn: &Connection, hours: i64) -> Result<Vec<StoredItem>> {
     let cutoff = (chrono::Utc::now() - chrono::Duration::hours(hours)).to_rfc3339();
-    let mut stmt = conn.prepare(
-        "SELECT url, title, source, kind, published_at, fetched_at
-         FROM items
-         WHERE published_at IS NOT NULL AND published_at >= ?1
-         ORDER BY published_at DESC",
-    )?;
-    let rows = stmt.query_map(params![cutoff], |row| {
-        Ok(StoredItem {
-            url: row.get(0)?,
-            title: row.get(1)?,
-            source: row.get(2)?,
-            kind: row
-                .get::<_, String>(3)?
-                .parse()
-                .unwrap_or(crate::types::Kind::News),
-            published_at: row.get(4)?,
-            fetched_at: row.get(5)?,
-        })
-    })?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {ITEM_COLUMNS} FROM items
+         WHERE published_at IS NOT NULL AND published_at >= ?1 AND briefed_on IS NULL
+         ORDER BY published_at DESC"
+    ))?;
+    let rows = stmt.query_map(params![cutoff], row_to_stored)?;
     Ok(rows.filter_map(Result::ok).collect())
 }
 
-#[allow(dead_code)] // M2 surface
+/// Mark every item with one of `urls` as briefed on `date`. Returns the
+/// number of rows updated. Empty `urls` is a no-op.
+pub fn mark_briefed(conn: &Connection, urls: &[String], date: &str) -> Result<usize> {
+    if urls.is_empty() {
+        return Ok(0);
+    }
+    let placeholders = vec!["?"; urls.len()].join(", ");
+    let sql = format!("UPDATE items SET briefed_on = ? WHERE url IN ({placeholders})");
+    let mut args: Vec<&dyn rusqlite::ToSql> = Vec::with_capacity(urls.len() + 1);
+    args.push(&date);
+    for url in urls {
+        args.push(url);
+    }
+    let changed = conn
+        .execute(&sql, args.as_slice())
+        .context("marking briefed")?;
+    Ok(changed)
+}
+
+/// Undo `mark_briefed` for `date` (used by `build --force`).
+pub fn clear_briefed(conn: &Connection, date: &str) -> Result<usize> {
+    let changed = conn
+        .execute(
+            "UPDATE items SET briefed_on = NULL WHERE briefed_on = ?1",
+            params![date],
+        )
+        .context("clearing briefed")?;
+    Ok(changed)
+}
+
+/// Store utility (total row count); exercised by tests, not yet by the binary.
+#[allow(dead_code)]
 pub fn count(conn: &Connection) -> Result<i64> {
     Ok(conn.query_row("SELECT COUNT(*) FROM items", [], |row| row.get(0))?)
 }
@@ -133,7 +172,9 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    use crate::store::{count, init_schema, is_known, list_recent, upsert_item};
+    use crate::store::{
+        clear_briefed, count, init_schema, is_known, list_candidates, mark_briefed, upsert_item,
+    };
     use crate::types::{Kind, RawItem};
 
     fn item(url: &str, published_at: Option<chrono::DateTime<Utc>>) -> RawItem {
@@ -145,6 +186,23 @@ mod tests {
             published_at,
             summary: None,
         }
+    }
+
+    fn upsert_summary(
+        conn: &Connection,
+        url: &str,
+        published_at: Option<chrono::DateTime<Utc>>,
+        summary: Option<&str>,
+    ) {
+        let item = RawItem {
+            url: url.into(),
+            title: format!("title {url}"),
+            source: "test".into(),
+            kind: Kind::News,
+            published_at,
+            summary: summary.map(String::from),
+        };
+        upsert_item(conn, &item).unwrap();
     }
 
     fn mem_db() -> Connection {
@@ -181,22 +239,82 @@ mod tests {
     }
 
     #[test]
-    fn test_list_recent_filters_by_window() {
-        let conn = mem_db();
-        let now = Utc::now();
-        let old = now - Duration::days(5);
-        upsert_item(&conn, &item("https://a/new", Some(now))).unwrap();
-        upsert_item(&conn, &item("https://a/old", Some(old))).unwrap();
-        let recent = list_recent(&conn, 48).unwrap();
-        assert_eq!(recent.len(), 1);
-        assert_eq!(recent[0].url, "https://a/new");
-    }
-
-    #[test]
     fn test_missing_published_at_stored() {
         let conn = mem_db();
         assert!(upsert_item(&conn, &item("https://a/nodate", None)).unwrap());
         assert_eq!(count(&conn).unwrap(), 1);
-        assert!(list_recent(&conn, 48).unwrap().is_empty());
+        // undated items are never candidates
+        assert!(list_candidates(&conn, 48).unwrap().is_empty());
+    }
+
+    #[test]
+    fn test_candidates_window_boundary() {
+        let conn = mem_db();
+        let now = Utc::now();
+        // 24h window: an item just inside and one just outside the cutoff
+        upsert_summary(
+            &conn,
+            "https://a/in",
+            Some(now - Duration::minutes(23 * 60 + 59)),
+            None,
+        );
+        upsert_summary(
+            &conn,
+            "https://a/out",
+            Some(now - Duration::minutes(24 * 60 + 1)),
+            None,
+        );
+        let got = list_candidates(&conn, 24).unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].url, "https://a/in");
+    }
+
+    #[test]
+    fn test_candidates_skip_undated_and_old_and_briefed() {
+        let conn = mem_db();
+        let now = Utc::now();
+        upsert_summary(&conn, "https://a/fresh", Some(now), Some("summary text"));
+        upsert_summary(&conn, "https://a/old", Some(now - Duration::days(3)), None);
+        upsert_summary(&conn, "https://a/nodate", None, None);
+        let got = list_candidates(&conn, 48).unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].url, "https://a/fresh");
+        assert_eq!(got[0].summary.as_deref(), Some("summary text"));
+    }
+
+    #[test]
+    fn test_candidates_exclude_items_briefed_on_any_day() {
+        let conn = mem_db();
+        let now = Utc::now();
+        upsert_summary(&conn, "https://a/briefed", Some(now), None);
+        upsert_summary(&conn, "https://a/unbriefed", Some(now), None);
+        assert_eq!(
+            mark_briefed(&conn, &["https://a/briefed".to_string()], "2026-12-10").unwrap(),
+            1
+        );
+        let got = list_candidates(&conn, 48).unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].url, "https://a/unbriefed");
+    }
+
+    #[test]
+    fn test_mark_and_clear_briefed() {
+        let conn = mem_db();
+        let now = Utc::now();
+        upsert_summary(&conn, "https://a/1", Some(now), None);
+        upsert_summary(&conn, "https://a/2", Some(now), None);
+        assert_eq!(
+            mark_briefed(&conn, &["https://a/1".to_string()], "2026-12-12").unwrap(),
+            1
+        );
+        assert_eq!(list_candidates(&conn, 48).unwrap().len(), 1);
+        assert_eq!(clear_briefed(&conn, "2026-12-12").unwrap(), 1);
+        assert_eq!(list_candidates(&conn, 48).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn test_mark_briefed_empty_urls_is_noop() {
+        let conn = mem_db();
+        assert_eq!(mark_briefed(&conn, &[], "2026-12-12").unwrap(), 0);
     }
 }
