@@ -159,12 +159,25 @@ impl Default for FeedsCfg {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Default)]
+/// Metadata for an optional (bring-your-own-key) provider. Keys are never
+/// stored here — they live in `data/keys.toml`, entered through the app's
+/// sources menu. Presence of a key is the only enable gate.
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct ProviderCfg {
-    pub enabled: bool,
     pub queries: Vec<String>,
     pub tags: Vec<String>,
+    pub limit: u32,
+}
+
+impl Default for ProviderCfg {
+    fn default() -> Self {
+        Self {
+            queries: Vec::new(),
+            tags: Vec::new(),
+            limit: 20,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -238,7 +251,8 @@ mod tests {
         );
         assert!(cfg.feeds.tensorfeed.enabled);
         assert_eq!(cfg.pipeline.recency_window_hours, 24);
-        assert!(!cfg.optional.newsapi.enabled);
+        // optional providers carry metadata only; keys live in data/keys.toml
+        assert_eq!(cfg.optional.newsapi.limit, 20);
     }
 
     #[test]
