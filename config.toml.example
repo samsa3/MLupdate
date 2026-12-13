@@ -73,15 +73,16 @@ limit = 30
 # --- Optional sources (bring-your-own key) ---
 # Provider metadata only — keys are entered in the app's sources menu
 # (ai-briefing sources) and stored in data/keys.toml (gitignored).
+# A provider is enabled as soon as its key validates; no config editing.
 # Endpoints verified live 2026-12-11.
 [optional.newsapi]
-enabled = false                 # flipped on automatically once a key validates
 queries = ["artificial intelligence", "LLM"]
+limit = 20
 
 [optional.gnews]
-enabled = false
 queries = ["artificial intelligence"]
+limit = 20
 
 [optional.guardian]
-enabled = false
 tags = ["technology/artificialintelligenceai"]
+limit = 20
