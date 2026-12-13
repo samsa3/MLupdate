@@ -194,7 +194,8 @@ Short explanation.
 ## News
 ### News item
 
-*theverge-ai · https://x/3*"
+*theverge-ai · https://x/3*
+"#;
 
     #[test]
     fn test_parse_full_briefing() {
