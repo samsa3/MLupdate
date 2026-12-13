@@ -1,6 +1,9 @@
 //! Shared test doubles. Compiled only under `cfg(test)` — never in the binary.
 
-use std::sync::Mutex;
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::sync::{Arc, Mutex};
+use std::thread;
 
 use anyhow::{Result, bail};
 use async_trait::async_trait;
@@ -8,6 +11,51 @@ use async_trait::async_trait;
 use crate::ollama::Model;
 use crate::store::StoredItem;
 use crate::types::Kind;
+
+/// Minimal single-request HTTP server for provider tests: reads one request,
+/// answers with `status`/`response_body`, and captures the raw request text
+/// so tests can assert on query parameters.
+pub fn spawn_http_server(response_body: String, status: u16) -> (String, Arc<Mutex<String>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let captured: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+    let cap = captured.clone();
+    thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            // read until the header terminator — a single read can miss
+            // requests split across TCP segments
+            let mut req = String::new();
+            let mut buf = [0u8; 4096];
+            loop {
+                let n = match stream.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => n,
+                };
+                req.push_str(&String::from_utf8_lossy(&buf[..n]));
+                if req.contains("\r\n\r\n") {
+                    break;
+                }
+            }
+            *cap.lock().unwrap() = req;
+            let reason = if status == 200 { "OK" } else { "Error" };
+            let resp = format!(
+                "HTTP/1.1 {status} {reason}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{response_body}",
+                response_body.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            let _ = stream.flush();
+        }
+    });
+    (format!("http://{addr}"), captured)
+}
+
+/// URL on a port nothing listens on — for transport-failure tests.
+pub fn dead_port_url() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    drop(listener);
+    format!("http://{addr}")
+}
 
 /// Model double: returns canned responses in order (each `Ok(text)` or
 /// `Err(msg)`), counts `complete()` calls, always reports available.

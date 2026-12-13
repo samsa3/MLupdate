@@ -15,6 +15,7 @@ use crate::explain::{self, ExplainOutcome};
 use crate::filter;
 use crate::ollama::{Model, OllamaClient};
 use crate::scorer::{self, ScoreOutcome};
+use crate::sources;
 use crate::store;
 
 #[derive(Debug)]
@@ -163,10 +164,12 @@ pub async fn build_with(
     })
 }
 
-/// Convenience: config-driven sources + local Ollama client.
+/// Convenience: config-driven sources + local Ollama client. Stored provider
+/// keys (data/keys.toml) decide which optional sources join the fetch.
 pub async fn build(cfg: &Config, date: Option<&str>, force: bool) -> Result<BuildReport> {
     let date = resolve_date(date)?;
-    let sources = collect::build_sources(cfg);
+    let keys = sources::load_keys(&sources::keys_path(&cfg.pipeline.data_dir));
+    let sources = collect::build_sources(cfg, &keys);
     let model = OllamaClient::new(cfg.model.ollama_url.clone(), cfg.model.name.clone());
     build_with(sources, &model, cfg, &date, force).await
 }
