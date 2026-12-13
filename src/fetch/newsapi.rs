@@ -191,7 +191,7 @@ mod tests {
         let (ok_base, _c1) = spawn_http_server(r#"{"status":"ok","articles":[]}"#.to_string(), 200);
         assert!(validate_with_base(&ok_base, "goodkey").await.is_ok());
         let (bad_base, _c2) = spawn_http_server(
-            r#"{"status":"error","code":"apiKeyInvalid","message":"Requested resource access is restricted."}"#.
+            r#"{"status":"error","code":"apiKeyInvalid","message":"Requested resource access is restricted."}"#
                 .to_string(),
             401,
         );
