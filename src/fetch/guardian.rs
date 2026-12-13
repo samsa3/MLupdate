@@ -167,7 +167,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_guardian_fetch_maps_articles() {
-        let body = r#"{"response":{"status":"ok","results":[{"webTitle":"AI regulation update","webUrl":"https://guardian/1","trailText":"Brussels moves.","webPublicationDate":"2026-12-12T08:00:00Z"}]}"#;
+        let body = r#"{"response":{"status":"ok","results":[{"webTitle":"AI regulation update","webUrl":"https://guardian/1","trailText":"Brussels moves.","webPublicationDate":"2026-12-12T08:00:00Z"}]}}"#;
         let (base, captured) = spawn_http_server(body.to_string(), 200);
         let src = GuardianSource::new(cfg(), "gkey".into(), &base);
         let items = src.fetch().await.unwrap();
